@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ========================================
-echo   Job Submit - Install and Build
+echo   G-Job - Install and Build
 echo ========================================
 echo.
 echo Folder: %cd%

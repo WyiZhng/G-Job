@@ -3,10 +3,12 @@ import type {
   FillFieldResult,
   FillFormSummary,
   UserProfile,
-} from '../shared/types';
-import { FieldType } from '../shared/types';
-import { GENDER_OPTIONS, DEGREE_OPTIONS } from '../shared/constants';
-import { FieldMatcher } from '../utils/fieldMatcher';
+} from '../shared/types.ts';
+import { FieldType } from '../shared/types.ts';
+import { GENDER_OPTIONS, DEGREE_OPTIONS } from '../shared/constants.ts';
+import { FieldMatcher } from '../utils/fieldMatcher.ts';
+import { findCustomInformation } from '../utils/customFieldMatcher.ts';
+import { calculateAge } from '../utils/date.ts';
 import {
   detectControlKind,
   resolveAdapter,
@@ -42,6 +44,7 @@ const EDUCATION_FIELD_TYPES = new Set<FieldType>([
   FieldType.MAJOR,
   FieldType.DEGREE,
   FieldType.GPA,
+  FieldType.RANKING,
   FieldType.EDUCATION_START_DATE,
   FieldType.GRADUATION_DATE,
 ]);
@@ -417,7 +420,8 @@ export class FormFiller {
           projectIndex,
           awardIndex,
           languageIndex,
-          section
+          section,
+          field.customInformationName
         );
 
         const result = await this.fillFieldWithResult(field.element, fieldType, label, value);
@@ -584,7 +588,7 @@ export class FormFiller {
     try {
       return await adapter.fill(element, value);
     } catch (error) {
-      console.warn('[Job Submit] adapter fill failed', adapter.kind, error);
+      console.warn('[G-Job] adapter fill failed', adapter.kind, error);
       // 失败时才强关，避免选中后 Escape 把学历/年月选中态清掉
       await dismissOpenPopups({ hard: true });
       return false;
@@ -840,7 +844,7 @@ export class FormFiller {
 
       const addButton = this.findAddButton(keywords, failedButtons);
       if (!addButton) {
-        console.warn(`[Job Submit] 未找到「${keywords[0]}」添加按钮，无法自动补行`);
+        console.warn(`[G-Job] 未找到「${keywords[0]}」添加按钮，无法自动补行`);
         return;
       }
 
@@ -869,7 +873,7 @@ export class FormFiller {
 
       failedButtons.add(addButton);
       emptyClicks++;
-      console.warn(`[Job Submit] 点击「${keywords[0]}」添加后行数未增加，尝试其他按钮`);
+      console.warn(`[G-Job] 点击「${keywords[0]}」添加后行数未增加，尝试其他按钮`);
       if (emptyClicks >= 2 || failedButtons.size >= 2) return;
     }
   }
@@ -1360,7 +1364,8 @@ export class FormFiller {
     projectIndex?: number,
     awardIndex?: number,
     languageIndex?: number,
-    section: string = 'other'
+    section: string = 'other',
+    customInformationName = ''
   ): string | null {
     const educationList = this.getSortedEducation(profile);
     const education =
@@ -1390,6 +1395,9 @@ export class FormFiller {
 
       case FieldType.BIRTH_DATE:
         return formatDateForSite(profile.personal.birthDate) || null;
+
+      case FieldType.AGE:
+        return calculateAge(profile.personal.birthDate) || null;
 
       case FieldType.PHONE:
         return profile.personal.phone || null;
@@ -1439,6 +1447,9 @@ export class FormFiller {
 
       case FieldType.GPA:
         return section === 'education' ? education?.gpa || null : null;
+
+      case FieldType.RANKING:
+        return section === 'education' ? education?.ranking || null : null;
 
       case FieldType.EDUCATION_START_DATE:
         return section === 'education' ? formatDateForSite(educationDates.start) || null : null;
@@ -1503,6 +1514,14 @@ export class FormFiller {
 
       case FieldType.SKILLS:
         return profile.skills.join(', ') || null;
+
+      case FieldType.CUSTOM:
+        return (
+          findCustomInformation(
+            [customInformationName],
+            profile.customInformation || []
+          )?.content.trim() || null
+        );
 
       default:
         return null;
@@ -1689,7 +1708,7 @@ export class FormFiller {
     }
 
     if (inputs.length === 0) {
-      console.warn('[Job Submit] 未找到简历上传控件');
+      console.warn('[G-Job] 未找到简历上传控件');
       return false;
     }
 

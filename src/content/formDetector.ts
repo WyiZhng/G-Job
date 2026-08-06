@@ -1,6 +1,7 @@
-import type { DetectedField } from '../shared/types';
-import { FieldType } from '../shared/types';
-import { FieldMatcher } from '../utils/fieldMatcher';
+import type { CustomInformation, DetectedField } from '../shared/types.ts';
+import { FieldType } from '../shared/types.ts';
+import { FieldMatcher } from '../utils/fieldMatcher.ts';
+import { findCustomInformation } from '../utils/customFieldMatcher.ts';
 import { detectControlKind } from './adapters';
 
 export interface UnmatchedField {
@@ -408,6 +409,44 @@ export class FormDetector {
   // 获取未匹配的字段（供 LLM 语义匹配使用）
   getUnmatchedFields(): UnmatchedField[] {
     return this.unmatchedFields;
+  }
+
+  /** Promote only exact, user-configured custom fields into the fillable set. */
+  promoteCustomFields(customInformation: CustomInformation[]): DetectedField[] {
+    if (customInformation.length === 0 || this.unmatchedFields.length === 0) return [];
+
+    const promoted: DetectedField[] = [];
+    const promotedElements = new Set<HTMLElement>();
+    for (const unmatched of this.unmatchedFields) {
+      const { identifiers, element } = unmatched;
+      const record = findCustomInformation(
+        [identifiers.labelText, identifiers.name, identifiers.id, identifiers.placeholder],
+        customInformation
+      );
+      if (!record?.content.trim()) continue;
+
+      promoted.push({
+        element,
+        fieldType: FieldType.CUSTOM,
+        confidence: 1,
+        value:
+          element instanceof HTMLInputElement ||
+          element instanceof HTMLTextAreaElement ||
+          element instanceof HTMLSelectElement
+            ? element.value
+            : (element.textContent || '').trim(),
+        controlKind: detectControlKind(element),
+        customInformationName: record.name,
+      });
+      promotedElements.add(element);
+    }
+
+    if (promoted.length === 0) return [];
+    this.detectedFields.push(...promoted);
+    this.unmatchedFields = this.unmatchedFields.filter(
+      unmatched => !promotedElements.has(unmatched.element)
+    );
+    return promoted;
   }
 
   // 根据字段类型查找元素

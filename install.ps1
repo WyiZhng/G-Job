@@ -88,7 +88,7 @@ function Install-PortableNode {
   Write-Host ''
 }
 
-Write-Host '== Job Submit 一键安装与构建 ==' -ForegroundColor Cyan
+Write-Host '== G-Job 一键安装与构建 ==' -ForegroundColor Cyan
 Write-Host "目录: $PWD"
 Write-Host ''
 
@@ -166,5 +166,5 @@ Write-Host '  3. 点击「加载未打包的扩展程序」'
 Write-Host '     （有的浏览器写的是「加载已解压的扩展程序」，点同一个按钮即可）'
 Write-Host '  4. 选择下面这个文件夹（注意是 dist，不是项目根目录）：'
 Write-Host "     $(Join-Path $PWD 'dist')" -ForegroundColor Yellow
-Write-Host '  5. 加载成功后，把 Job Submit 固定到浏览器工具栏即可使用'
+Write-Host '  5. 加载成功后，把 G-Job 固定到浏览器工具栏即可使用'
 Pause-Exit 0

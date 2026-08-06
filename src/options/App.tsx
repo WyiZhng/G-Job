@@ -535,7 +535,7 @@ function App() {
             aria-hidden="true"
           />
           <div>
-            <p className="options-brand-eyebrow">Job Submit · 工作提交</p>
+            <p className="options-brand-eyebrow">G-Job · 工作提交</p>
             <h1>个人信息设置</h1>
             <p>集中维护网申资料，保存后即可在表单中快速调用。</p>
           </div>
@@ -842,7 +842,8 @@ function App() {
                 <div>
                   <h2 className="section-title">自定义信息</h2>
                   <p className="custom-information-description">
-                    添加网申中经常使用、但不属于现有分类的信息。
+                    添加网申中经常使用、但不属于现有分类的信息。自动填充时会按网页字段标题精确匹配，
+                    例如“婚姻状况”“国籍（地区）”“可持续至何时”。
                   </p>
                 </div>
                 <button type="button" className="btn btn-secondary" onClick={addCustomInformation}>

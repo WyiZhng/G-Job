@@ -1,4 +1,4 @@
-import { FieldType } from './types';
+import { FieldType } from './types.ts';
 
 // 字段匹配模式配置
 export const FIELD_PATTERNS: Record<string, string[]> = {
@@ -12,6 +12,9 @@ export const FIELD_PATTERNS: Record<string, string[]> = {
   [FieldType.BIRTH_DATE]: [
     'birth', 'birthday', 'birthdate', '生日', '出生日期', 'dateofbirth',
     'dob', '出生年月', 'borndate'
+  ],
+  [FieldType.AGE]: [
+    'age', '年龄'
   ],
   [FieldType.PHONE]: [
     'phone', 'mobile', 'tel', 'telephone', 'cellphone',
@@ -62,6 +65,10 @@ export const FIELD_PATTERNS: Record<string, string[]> = {
   [FieldType.GPA]: [
     'gpa', 'grade', 'score', 'average', '成绩', '绩点', '平均分',
     '学分绩点', 'gradepoint'
+  ],
+  [FieldType.RANKING]: [
+    'ranking', 'academicranking', 'rank', '成绩排名', '专业排名', '班级排名',
+    '排名百分比'
   ],
   [FieldType.SELF_EVALUATION]: [
     'selfevaluation', 'self_evaluation', 'selfassessment', 'personalsummary',

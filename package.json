@@ -1,5 +1,5 @@
 {
-  "name": "job-submit",
+  "name": "g-job",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/post-build.js",
     "lint": "oxlint",
-    "test": "node --test src/shared/backup.test.ts",
+    "test": "node --experimental-transform-types --test src/shared/backup.test.ts src/utils/fieldMatcher.test.ts src/utils/customFieldMatcher.test.ts src/utils/date.test.ts src/content/adapters/dateAdapters.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

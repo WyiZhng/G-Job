@@ -180,6 +180,8 @@ async function fillSection(section: FillSection, mode: 'full' | 'incremental' = 
     // 先补足需要点击“添加”才会出现的动态经历行，再重新检测字段
     await formFiller.prepareDynamicSections(response.data, section);
     detectedFields = formDetector.detectFields();
+    formDetector.promoteCustomFields(response.data.customInformation || []);
+    detectedFields = formDetector.getDetectedFields();
 
     // 尝试用 LLM 匹配低置信度字段（会按区块过滤危险映射）
     await enhanceDetectionWithLLM();
@@ -280,10 +282,10 @@ function showFillProgressStatus(initialText: string) {
 }
 
 function showFillResultPanel(text: string, summary: FillFormSummary) {
-  document.getElementById('job-submit-fill-result-panel')?.remove();
+  document.getElementById('g-job-fill-result-panel')?.remove();
 
   const panel = document.createElement('div');
-  panel.id = 'job-submit-fill-result-panel';
+  panel.id = 'g-job-fill-result-panel';
   panel.style.cssText =
     'position:fixed;top:20px;right:20px;z-index:1000006;max-width:420px;padding:14px 16px;border-radius:12px;background:#0c2e32;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.28);font:500 13px "Segoe UI Variable","PingFang SC","Microsoft YaHei UI",sans-serif;display:flex;flex-direction:column;gap:10px;';
 

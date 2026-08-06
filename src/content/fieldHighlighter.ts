@@ -1,6 +1,6 @@
 import type { FillFieldResult, FillFieldStatus, FillFormSummary } from '../shared/types';
 
-const STYLE_ID = 'job-submit-fill-highlight-style';
+const STYLE_ID = 'g-job-fill-highlight-style';
 const MARK_ATTR = 'data-js-fill-status';
 
 const STATUS_COLOR: Record<FillFieldStatus, string> = {

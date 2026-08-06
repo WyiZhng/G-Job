@@ -1,5 +1,5 @@
-import { formatDateForSite } from '../siteHints';
-import type { FieldAdapter, FillableElement } from './shared';
+import { formatDateForSite } from '../siteHints.ts';
+import type { FieldAdapter, FillableElement } from './shared.ts';
 import {
   dismissOpenPopups,
   dispatchTrustedClick,
@@ -8,7 +8,7 @@ import {
   realClick,
   setNativeValue,
   wait,
-} from './shared';
+} from './shared.ts';
 
 function controlHint(element: FillableElement): string {
   return [
@@ -22,8 +22,18 @@ function controlHint(element: FillableElement): string {
         '[class*="placeholder"], [class*="Placeholder"]'
       ) as HTMLElement | null
     )?.textContent || '',
+    element.closest<HTMLElement>('.throne-biz-date-range-picker-input')?.className?.toString?.() || '',
     element.className?.toString?.() || '',
   ].join(' ');
+}
+
+export function isMonthOnlyDateHint(hint: string): boolean {
+  if (/YYYY\s*[-/]\s*MM\s*[-/]\s*DD|yyyy\s*[-/]\s*mm\s*[-/]\s*dd/i.test(hint)) {
+    return false;
+  }
+  return /throne-biz-date-range-picker-input|年月|YYYY\s*[-/]\s*MM|yyyy\s*[-/]\s*mm|不选日|仅月/i.test(
+    hint
+  );
 }
 
 function preferMonthOnly(element: FillableElement): boolean {
@@ -32,7 +42,7 @@ function preferMonthOnly(element: FillableElement): boolean {
   if (/YYYY\s*[-/]\s*MM\s*[-/]\s*DD|yyyy\s*[-/]\s*mm\s*[-/]\s*dd/i.test(hint)) {
     return false;
   }
-  return /年月|YYYY\s*[-/]\s*MM|yyyy\s*[-/]\s*mm|YYYY\s*-\s*MM|不选日|仅月/i.test(hint);
+  return isMonthOnlyDateHint(hint);
 }
 
 function dateValueForElement(element: FillableElement, value: string): string {

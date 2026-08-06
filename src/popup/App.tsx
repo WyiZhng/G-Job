@@ -334,7 +334,7 @@ function App() {
           aria-hidden="true"
         />
         <div className="popup-brand-copy">
-          <h1>Job Submit</h1>
+          <h1>G-Job</h1>
           <p>工作提交</p>
         </div>
       </header>

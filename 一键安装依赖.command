@@ -83,7 +83,7 @@ install_portable_node() {
   echo
 }
 
-echo "== Job Submit 一键安装 & 构建 =="
+echo "== G-Job 一键安装 & 构建 =="
 echo "目录: $ROOT"
 echo
 
@@ -139,5 +139,5 @@ echo "  3. 点击「加载未打包的扩展程序」"
 echo "     （有的浏览器写的是「加载已解压的扩展程序」，点同一个按钮即可）"
 echo "  4. 选择下面这个文件夹（注意是 dist，不是项目根目录）："
 echo "     $ROOT/dist"
-echo "  5. 加载成功后，把 Job Submit 固定到浏览器工具栏即可使用"
+echo "  5. 加载成功后，把 G-Job 固定到浏览器工具栏即可使用"
 pause_exit 0

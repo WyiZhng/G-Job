@@ -320,6 +320,8 @@ export interface DetectedField {
   confidence: number;
   value?: string;
   controlKind?: ControlKind;
+  /** Exact custom-information record used for an opted-in field. */
+  customInformationName?: string;
 }
 
 // 字段类型枚举
@@ -327,6 +329,7 @@ export enum FieldType {
   NAME = 'name',
   GENDER = 'gender',
   BIRTH_DATE = 'birthDate',
+  AGE = 'age',
   PHONE = 'phone',
   EMAIL = 'email',
   WECHAT = 'wechat',
@@ -358,6 +361,8 @@ export enum FieldType {
   LANGUAGE_LEVEL = 'languageLevel',
   SKILLS = 'skills',
   RESUME_FILE = 'resumeFile',
+  RANKING = 'ranking',
+  CUSTOM = 'custom',
   UNKNOWN = 'unknown'
 }
 

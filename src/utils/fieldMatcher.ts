@@ -1,5 +1,5 @@
-import { FIELD_PATTERNS } from '../shared/constants';
-import { FieldType } from '../shared/types';
+import { FIELD_PATTERNS } from '../shared/constants.ts';
+import { FieldType } from '../shared/types.ts';
 
 export type FormSectionKey =
   | 'personal'
@@ -29,7 +29,7 @@ const SECTION_TITLE_RULES: Array<{ key: FormSectionKey; pattern: RegExp; maxLen:
 
 /** 明确不应自动填充的字段（无资料 / 易误填） */
 const BLOCKED_FIELD_PATTERN =
-  /游戏名称|游戏时长|游玩程度|游戏经历|花名|昵称|内推码|作品橱窗|其他附件|国籍|姓全拼|名全拼|个人主页|作品链接|所在行业|学校所在地/;
+  /游戏名称|游戏时长|游玩程度|游戏经历|花名|昵称|内推码|推荐码|作品橱窗|其他附件|国籍|姓全拼|名全拼|个人主页|作品链接|所在行业|学校所在地/;
 
 export class FieldMatcher {
   private static calculateSimilarity(str1: string, str2: string): number {
@@ -105,7 +105,7 @@ export class FieldMatcher {
     const label = (labelText || '').replace(/\s+/g, '').replace(/\*/g, '').trim();
     if (!label || label.length > 20) return null;
     if (
-      /学校名称|就读学校|毕业院校|院校名称|^学历$|学位|专业名称|^专业$|学院名称|入学时间|毕业时间|就读时间|起止时间|学习形式|学历类型/.test(
+      /学校名称|就读学校|毕业院校|院校名称|^学历$|学位|专业名称|^专业$|学院名称|入学时间|毕业时间|就读时间|起止时间|学习形式|学历类型|成绩排名|专业排名|班级排名|排名百分比/.test(
         label
       )
     ) {
@@ -126,7 +126,11 @@ export class FieldMatcher {
     if (/自我评价|自我描述|个人评价/.test(label)) {
       return 'self';
     }
-    if (/真实姓名|^姓名$|手机号|^邮箱$|微信号|现居地|出生日期|出生年月|^性别$/.test(label)) {
+    if (
+      /真实姓名|^姓名$|手机号|^邮箱$|微信号|现居地|所在地点|出生日期|出生年月|^性别$|^年龄$|工作年限|最快实习时间|最早可实习|最快到岗/.test(
+        label
+      )
+    ) {
       return 'personal';
     }
     return null;
@@ -180,7 +184,7 @@ export class FieldMatcher {
     section: FormSectionKey = 'other'
   ): { fieldType: FieldType; confidence: number } {
     const searchText = `${name} ${id} ${placeholder} ${labelText} ${autocomplete}`.toLowerCase();
-    const compact = searchText.replace(/[\s_\-*/]/g, '');
+    const compact = searchText.replace(/[\s_*/-]/g, '');
     const label = (labelText || '').replace(/\s+/g, '').trim();
 
     if (type === 'email') return { fieldType: FieldType.EMAIL, confidence: 1 };
@@ -204,6 +208,9 @@ export class FieldMatcher {
     if (/出生日期|出生年月|生日/.test(label + compact)) {
       return { fieldType: FieldType.BIRTH_DATE, confidence: 1 };
     }
+    if (/^年龄$/.test(label) || /(^|[^a-z])age([^a-z]|$)/.test(searchText)) {
+      return { fieldType: FieldType.AGE, confidence: 1 };
+    }
     if (/手机号|手机|联系电话|^电话$/.test(label) || /手机号|mobile|phone/.test(compact)) {
       if (!/学校|公司|家长/.test(label + compact)) {
         return { fieldType: FieldType.PHONE, confidence: 1 };
@@ -218,8 +225,17 @@ export class FieldMatcher {
     if (/微信号|^微信$|wechat/.test(label + compact)) {
       return { fieldType: FieldType.WECHAT, confidence: 1 };
     }
-    if (/现居地|现住址|居住地|常住地/.test(label + compact)) {
+    if (/现居地|现住址|居住地|常住地|所在地点/.test(label + compact)) {
       return { fieldType: FieldType.CURRENT_ADDRESS, confidence: 1 };
+    }
+    if (/^工作年限$|工龄|从业年限/.test(label)) {
+      return { fieldType: FieldType.WORK_YEARS, confidence: 1 };
+    }
+    if (/最快实习时间|最早可实习|最快到岗|最快入职/.test(label)) {
+      return { fieldType: FieldType.AVAILABLE_DATE, confidence: 1 };
+    }
+    if (/期望工作地点|期望地点|意向城市/.test(label)) {
+      return { fieldType: FieldType.EXPECTED_LOCATION, confidence: 1 };
     }
     if (/^籍贯$/.test(label)) {
       return { fieldType: FieldType.UNKNOWN, confidence: 0 }; // 资料有 hometown 但类型未单独暴露时先跳过乱填
@@ -239,6 +255,9 @@ export class FieldMatcher {
     }
     if (/学习形式|学历类型|培养方式/.test(label + compact)) {
       return { fieldType: FieldType.EDUCATION_TYPE, confidence: 1 };
+    }
+    if (/成绩排名|专业排名|班级排名|排名百分比/.test(label)) {
+      return { fieldType: FieldType.RANKING, confidence: 1 };
     }
 
     if (/公司名称|^公司$/.test(label) || /公司名称|companyname/.test(compact)) {
@@ -334,7 +353,7 @@ export class FieldMatcher {
           matched = new RegExp(`(^|[^a-z0-9])${needle}([^a-z0-9]|$)`, 'i').test(searchText);
         } else {
           matched =
-            searchText.includes(needle) || compact.includes(needle.replace(/[\s_\-]/g, ''));
+            searchText.includes(needle) || compact.includes(needle.replace(/[\s_/-]/g, ''));
         }
         if (!matched) continue;
         const confidence = Math.min(0.97, 0.7 + Math.min(needle.length, 14) * 0.02);
@@ -345,15 +364,14 @@ export class FieldMatcher {
     }
 
     // 区块纠正：模糊结果落到错误类型时改写 / 丢弃
-    bestMatch = this.applySectionGuard(bestMatch, section, label, compact);
+    bestMatch = this.applySectionGuard(bestMatch, section, label);
     return bestMatch;
   }
 
   private static applySectionGuard(
     match: { fieldType: FieldType; confidence: number },
     section: FormSectionKey,
-    label: string,
-    compact: string
+    label: string
   ): { fieldType: FieldType; confidence: number } {
     if (section === 'game') {
       return { fieldType: FieldType.UNKNOWN, confidence: 0 };
@@ -394,6 +412,7 @@ export class FieldMatcher {
       FieldType.NAME,
       FieldType.GENDER,
       FieldType.BIRTH_DATE,
+      FieldType.AGE,
       FieldType.PHONE,
       FieldType.EMAIL,
       FieldType.WECHAT,
@@ -412,6 +431,7 @@ export class FieldMatcher {
       FieldType.MAJOR,
       FieldType.DEGREE,
       FieldType.GPA,
+      FieldType.RANKING,
       FieldType.EDUCATION_START_DATE,
       FieldType.GRADUATION_DATE,
     ]);
