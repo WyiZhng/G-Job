@@ -338,6 +338,8 @@ export enum FieldType {
   EXPECTED_LOCATION = 'expectedLocation',
   AVAILABLE_DATE = 'availableDate',
   CURRENT_ADDRESS = 'currentAddress',
+  HAS_INTERNSHIP = 'hasInternship',
+  HAS_PROJECT = 'hasProject',
   SCHOOL = 'school',
   COLLEGE = 'college',
   EDUCATION_TYPE = 'educationType',

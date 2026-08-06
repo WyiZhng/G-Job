@@ -50,3 +50,29 @@ test('matches age as a personal field', () => {
 
   assert.deepEqual(result, { fieldType: FieldType.AGE, confidence: 1 });
 });
+
+test('recognizes Lenovo education placeholders as education fields', () => {
+  assert.equal(FieldMatcher.inferSectionFromLabel('请选择学历'), 'education');
+  assert.equal(FieldMatcher.inferSectionFromLabel('请选择培养方式'), 'education');
+  assert.equal(FieldMatcher.inferSectionFromLabel('请填写院系'), 'education');
+  assert.equal(FieldMatcher.inferSectionFromLabel('请选择年级排名'), 'education');
+});
+
+test('matches Lenovo education ranking and experience flags', () => {
+  assert.deepEqual(
+    FieldMatcher.matchFieldType('', '', '', '年级排名', 'text', '', 'education'),
+    { fieldType: FieldType.RANKING, confidence: 1 }
+  );
+  assert.deepEqual(
+    FieldMatcher.matchFieldType('', '', '', '是否有实习经验', 'text', '', 'experience'),
+    { fieldType: FieldType.HAS_INTERNSHIP, confidence: 1 }
+  );
+  assert.deepEqual(
+    FieldMatcher.matchFieldType('', '', '', '是否有项目经验', 'text', '', 'projects'),
+    { fieldType: FieldType.HAS_PROJECT, confidence: 1 }
+  );
+});
+
+test('recognizes Lenovo required education labels with inline instructions', () => {
+  assert.equal(FieldMatcher.inferSectionFromLabel('学历（请从本科学历填写至最高学历）'), 'education');
+});

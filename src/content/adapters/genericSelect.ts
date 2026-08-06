@@ -7,6 +7,7 @@ import {
   realClick,
   setNativeValue,
   textsMatch,
+  tryFillSelectByTyping,
   wait,
 } from './shared';
 
@@ -144,9 +145,8 @@ export const genericSelectAdapter: FieldAdapter = {
       for (let attempt = 0; attempt < 12; attempt++) {
         const scope = dropdown || document;
         let options = collectVisibleSelectOptions(scope);
-        if (options.length < 2) {
-          options = collectVisibleSelectOptions(document);
-        }
+        if (dropdown) options = [...options, ...collectVisibleSelectOptions(document)];
+        options = Array.from(new Set(options));
         ok = await clickMatchingOption(options, value);
         if (ok) break;
 
@@ -170,6 +170,11 @@ export const genericSelectAdapter: FieldAdapter = {
           await wait(80);
           if (textsMatch(genericSelectAdapter.readBack(element), value)) break;
         }
+      }
+      if (!ok) {
+        ok = await tryFillSelectByTyping(element, value, () =>
+          genericSelectAdapter.readBack(element)
+        );
       }
       return ok;
     } finally {

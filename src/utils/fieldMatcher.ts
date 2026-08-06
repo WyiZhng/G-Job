@@ -31,6 +31,10 @@ const SECTION_TITLE_RULES: Array<{ key: FormSectionKey; pattern: RegExp; maxLen:
 const BLOCKED_FIELD_PATTERN =
   /游戏名称|游戏时长|游玩程度|游戏经历|花名|昵称|内推码|推荐码|作品橱窗|其他附件|国籍|姓全拼|名全拼|个人主页|作品链接|所在行业|学校所在地/;
 
+function normalizeSectionText(text: string): string {
+  return text.replace(/[\s*＊]/g, '').replace(/[:：]+$/, '').trim();
+}
+
 export class FieldMatcher {
   private static calculateSimilarity(str1: string, str2: string): number {
     const s1 = str1.toLowerCase();
@@ -67,7 +71,7 @@ export class FieldMatcher {
     const candidates: Array<{ key: FormSectionKey; top: number }> = [];
 
     for (const node of Array.from(document.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,div,span,p,legend,label'))) {
-      const raw = (node.textContent || '').replace(/\s+/g, '').trim();
+      const raw = normalizeSectionText(node.textContent || '');
       if (!raw || raw.length > 16) continue;
       for (const rule of SECTION_TITLE_RULES) {
         if (raw.length <= rule.maxLen && rule.pattern.test(raw)) {
@@ -102,15 +106,17 @@ export class FieldMatcher {
 
   /** 标签本身强烈指向某区块时，覆盖位置区块（避免教育字段被误标成个人信息后整批丢弃） */
   static inferSectionFromLabel(labelText: string): FormSectionKey | null {
-    const label = (labelText || '').replace(/\s+/g, '').replace(/\*/g, '').trim();
-    if (!label || label.length > 20) return null;
+    const label = normalizeSectionText(labelText || '');
+    if (!label || label.length > 48) return null;
     if (
-      /学校名称|就读学校|毕业院校|院校名称|^学历$|学位|专业名称|^专业$|学院名称|入学时间|毕业时间|就读时间|起止时间|学习形式|学历类型|成绩排名|专业排名|班级排名|排名百分比/.test(
+      /学校名称|就读学校|毕业院校|院校名称|高校请输入|^学历$|学历[（(]|学位|专业名称|^专业$|请填写专业|学院名称|^院系$|请填写院系|入学时间|毕业时间|就读时间|起止时间|学习形式|学历类型|培养方式|成绩排名|专业排名|班级排名|年级排名|排名百分比|请选择学历|请选择培养方式|请选择年级排名/.test(
         label
       )
     ) {
       return 'education';
     }
+    if (/是否有实习经验|有无实习经验/.test(label)) return 'experience';
+    if (/是否有项目经验|有无项目经验/.test(label)) return 'projects';
     if (/奖项名称|获奖名称|荣誉名称|获奖时间|获奖年份|获奖描述/.test(label)) {
       return 'awards';
     }
@@ -234,6 +240,12 @@ export class FieldMatcher {
     if (/最快实习时间|最早可实习|最快到岗|最快入职/.test(label)) {
       return { fieldType: FieldType.AVAILABLE_DATE, confidence: 1 };
     }
+    if (/是否有实习经验|有无实习经验/.test(label)) {
+      return { fieldType: FieldType.HAS_INTERNSHIP, confidence: 1 };
+    }
+    if (/是否有项目经验|有无项目经验/.test(label)) {
+      return { fieldType: FieldType.HAS_PROJECT, confidence: 1 };
+    }
     if (/期望工作地点|期望地点|意向城市/.test(label)) {
       return { fieldType: FieldType.EXPECTED_LOCATION, confidence: 1 };
     }
@@ -241,10 +253,10 @@ export class FieldMatcher {
       return { fieldType: FieldType.UNKNOWN, confidence: 0 }; // 资料有 hometown 但类型未单独暴露时先跳过乱填
     }
 
-    if (/学校名称|就读学校|毕业院校|院校名称/.test(label + compact)) {
+    if (/学校名称|就读学校|毕业院校|院校名称|高校请输入/.test(label + compact)) {
       return { fieldType: FieldType.SCHOOL, confidence: 1 };
     }
-    if (/学院名称|所在学院|所属学院|院系名称/.test(label + compact)) {
+    if (/学院名称|所在学院|所属学院|院系名称|^院系$|请填写院系/.test(label + compact)) {
       return { fieldType: FieldType.COLLEGE, confidence: 1 };
     }
     if (/专业名称|所学专业|^专业$/.test(label) || /专业名称/.test(compact)) {
@@ -256,7 +268,7 @@ export class FieldMatcher {
     if (/学习形式|学历类型|培养方式/.test(label + compact)) {
       return { fieldType: FieldType.EDUCATION_TYPE, confidence: 1 };
     }
-    if (/成绩排名|专业排名|班级排名|排名百分比/.test(label)) {
+    if (/成绩排名|专业排名|班级排名|年级排名|排名百分比/.test(label)) {
       return { fieldType: FieldType.RANKING, confidence: 1 };
     }
 
@@ -465,9 +477,9 @@ export class FieldMatcher {
         return education.has(fieldType);
       case 'experience':
       case 'work':
-        return experience.has(fieldType);
+        return experience.has(fieldType) || fieldType === FieldType.HAS_INTERNSHIP;
       case 'projects':
-        return projects.has(fieldType);
+        return projects.has(fieldType) || fieldType === FieldType.HAS_PROJECT;
       case 'awards':
         return awards.has(fieldType);
       case 'languages':

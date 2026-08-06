@@ -38,6 +38,7 @@ export function realClick(element: HTMLElement): void {
   const common = {
     bubbles: true,
     cancelable: true,
+    composed: true,
     view: window,
     clientX,
     clientY,
@@ -56,11 +57,6 @@ export function realClick(element: HTMLElement): void {
   element.dispatchEvent(new PointerEvent('pointerup', { ...common, pointerId: 1, pointerType: 'mouse' }));
   element.dispatchEvent(new MouseEvent('mouseup', common));
   element.dispatchEvent(new MouseEvent('click', common));
-  try {
-    element.click();
-  } catch {
-    /* ignore */
-  }
 }
 
 export type DismissPopupOptions = {
@@ -182,6 +178,88 @@ export function triggerEvents(element: HTMLElement): void {
   }
 }
 
+export async function tryFillSelectByTyping(
+  element: HTMLElement,
+  value: string,
+  readBack: () => string
+): Promise<boolean> {
+  const inputSelector =
+    'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea';
+  const inputTarget =
+    element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+      ? element
+      : queryAllDeep<HTMLInputElement | HTMLTextAreaElement>(element, inputSelector)[0] || null;
+  const editableTarget =
+    inputTarget ||
+    queryAllDeep<HTMLElement>(element, '[contenteditable="true"], [role="textbox"]')[0] ||
+    ((element.isContentEditable || /^(combobox|textbox)$/.test(element.getAttribute('role') || ''))
+      ? element
+      : null);
+  if (!editableTarget) return false;
+  const targetElement = editableTarget as HTMLElement;
+
+  try {
+    targetElement.focus();
+    if (targetElement instanceof HTMLInputElement || targetElement instanceof HTMLTextAreaElement) {
+      targetElement.dispatchEvent(
+        new InputEvent('beforeinput', {
+          data: value,
+          inputType: 'insertText',
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      setNativeValue(targetElement, value);
+      targetElement.dispatchEvent(
+        new InputEvent('input', {
+          data: value,
+          inputType: 'insertText',
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    } else {
+      targetElement.textContent = value;
+      triggerEvents(targetElement);
+    }
+    targetElement.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    targetElement.dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await wait(250);
+  } catch {
+    return false;
+  }
+
+  const selected = readBack().trim();
+  const placeholder = (targetElement.getAttribute('placeholder') || '').trim();
+  const typedText =
+    targetElement instanceof HTMLInputElement || targetElement instanceof HTMLTextAreaElement
+      ? targetElement.value.trim()
+      : (targetElement.textContent || '').trim();
+  return (
+    textsMatch(selected, value) ||
+    textsMatch(placeholder, value) ||
+    textsMatch(typedText, value)
+  );
+}
+
 function triggerReactChange(element: HTMLElement, nativeEvent: Event): void {
   const reactKey = Object.keys(element).find(
     key => key.startsWith('__reactEventHandlers$') || key.startsWith('__reactProps$')
@@ -208,10 +286,15 @@ export function findVisibleDropdown(selectors: string[]): HTMLElement | null {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector));
     const visible = nodes.find(node => {
       const style = window.getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
       return (
         style.display !== 'none' &&
         style.visibility !== 'hidden' &&
-        !node.className.toString().includes('hidden')
+        style.opacity !== '0' &&
+        !node.className.toString().includes('hidden') &&
+        node.getClientRects().length > 0 &&
+        rect.width > 0 &&
+        rect.height > 0
       );
     });
     if (visible) return visible;
@@ -252,12 +335,44 @@ function isVisibleNode(node: HTMLElement): boolean {
   return node.getClientRects().length > 0;
 }
 
+function queryAllDeep<T extends Element>(scope: ParentNode, selector: string): T[] {
+  const roots: ParentNode[] = [scope];
+  const visited = new Set<ParentNode>();
+  const matches: T[] = [];
+
+  for (let index = 0; index < roots.length; index++) {
+    const root = roots[index];
+    if (visited.has(root)) continue;
+    visited.add(root);
+    matches.push(...Array.from(root.querySelectorAll<T>(selector)));
+
+    for (const host of Array.from(root.querySelectorAll<HTMLElement>('*'))) {
+      if (host.shadowRoot) roots.push(host.shadowRoot);
+    }
+  }
+
+  return Array.from(new Set(matches));
+}
+
 export async function clickMatchingOption(
   options: HTMLElement[],
   value: string
 ): Promise<boolean> {
   const variants = expandSelectValueAliases(value);
   let best: { option: HTMLElement; score: number } | null = null;
+
+  const overlayPriority = (element: HTMLElement): number => {
+    let score = 0;
+    let node: HTMLElement | null = element;
+    for (let depth = 0; depth < 5 && node; depth++, node = node.parentElement) {
+      const style = window.getComputedStyle(node);
+      const className = node.className?.toString?.() || '';
+      if (/absolute|fixed|sticky/.test(style.position)) score += 35 - depth * 5;
+      if (/dropdown|popup|popover|list|option|select/i.test(className)) score += 12 - depth * 2;
+      if (style.zIndex !== 'auto') score += Math.min(Number(style.zIndex) || 0, 20);
+    }
+    return score;
+  };
 
   for (const option of options) {
     const text = (option.textContent || '').replace(/\s+/g, ' ').trim();
@@ -274,16 +389,33 @@ export async function clickMatchingOption(
       const score =
         (exact ? 200 : 40) +
         (text.length === variant.length ? 20 : 0) -
-        Math.min(text.length, 20);
+        Math.min(text.length, 20) +
+        overlayPriority(option);
       if (!best || score > best.score) best = { option, score };
     }
   }
 
   if (!best) return false;
+  const optionText = (best.option.textContent || '').replace(/\s+/g, ' ').trim();
   const target =
     best.option.closest<HTMLElement>(
-      '[role="option"], .ant-select-item-option, .el-select-dropdown__item, li'
-    ) || best.option;
+      [
+        '[role="option"]',
+        '.ant-select-item-option',
+        '.el-select-dropdown__item',
+        '.ud__select__list__item',
+        '.arco-select-option',
+        'li',
+        '[class*="option"]',
+        '[class*="Option"]',
+        '[class*="item"]',
+        '[class*="Item"]',
+      ].join(',')
+    ) ||
+    (best.option.parentElement &&
+    textsMatch((best.option.parentElement.textContent || '').replace(/\s+/g, ' ').trim(), optionText)
+      ? best.option.parentElement
+      : best.option);
   realClick(target);
   await wait(200);
   return true;
@@ -291,8 +423,10 @@ export async function clickMatchingOption(
 
 /** 打开后收集可见下拉选项（兼容 portal / 无 role 的自定义列表） */
 export function collectVisibleSelectOptions(scope: ParentNode = document): HTMLElement[] {
+  const scopeElement = scope instanceof HTMLElement ? scope : null;
   const nodes = Array.from(
-    scope.querySelectorAll<HTMLElement>(
+    queryAllDeep<HTMLElement>(
+      scope,
       [
         '[role="option"]',
         '.ant-select-item-option',
@@ -316,7 +450,8 @@ export function collectVisibleSelectOptions(scope: ParentNode = document): HTMLE
 
   // 自定义下拉：浮层里一排短文本 div（学历：博士/硕士/本科…）
   const panels = Array.from(
-    (scope === document ? document : scope).querySelectorAll<HTMLElement>(
+    queryAllDeep<HTMLElement>(
+      scope,
       [
         '[class*="dropdown"]',
         '[class*="Dropdown"]',
@@ -328,11 +463,47 @@ export function collectVisibleSelectOptions(scope: ParentNode = document): HTMLE
     )
   ).filter(isVisibleNode);
 
+  if (scopeElement && isVisibleNode(scopeElement)) panels.unshift(scopeElement);
+
+  // Lenovo and similar forms sometimes render a portal without a semantic class.
+  const floatingPanels = Array.from(
+    queryAllDeep<HTMLElement>(scope, '*')
+  ).filter(node => {
+    if (panels.includes(node) || !isVisibleNode(node)) return false;
+    const style = window.getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    return (
+      /absolute|fixed/.test(style.position) &&
+      rect.width >= 60 &&
+      rect.height >= 40 &&
+      rect.width <= 640 &&
+      rect.height <= 600
+    );
+  });
+
+  // Some portals expose only a plain div/ul with no popup class or positioning.
+  const structuralPanels = Array.from(
+    queryAllDeep<HTMLElement>(scope, 'div, ul, ol')
+  ).filter(node => {
+    if (!isVisibleNode(node)) return false;
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 60 || rect.height < 40 || rect.width > 640 || rect.height > 600) {
+      return false;
+    }
+    const shortChildren = Array.from(node.children).filter(child => {
+      if (!(child instanceof HTMLElement) || !isVisibleNode(child)) return false;
+      if (child.querySelector('input, textarea, select, table')) return false;
+      const text = (child.textContent || '').replace(/\s+/g, '').trim();
+      return text.length > 0 && text.length <= 16;
+    });
+    return shortChildren.length >= 2;
+  });
+
   const fromPanels: HTMLElement[] = [];
-  for (const panel of panels) {
+  for (const panel of [...panels, ...floatingPanels, ...structuralPanels]) {
     const rect = panel.getBoundingClientRect();
     if (rect.width < 60 || rect.height < 40) continue;
-    const items = Array.from(panel.querySelectorAll<HTMLElement>('div, span, li, p, a'));
+    const items = queryAllDeep<HTMLElement>(panel, 'div, span, li, p, a');
     for (const item of items) {
       if (!isVisibleNode(item)) continue;
       const text = (item.textContent || '').replace(/\s+/g, '').trim();

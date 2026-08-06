@@ -5,6 +5,7 @@ import {
   dismissOpenPopups,
   dispatchTrustedClick,
   findVisibleDropdown,
+  tryFillSelectByTyping,
   wait,
 } from './shared';
 
@@ -34,12 +35,13 @@ export const udSelectAdapter: FieldAdapter = {
       const options = Array.from(
         dropdown?.querySelectorAll<HTMLElement>('.ud__select__list__item, [role="option"]') || []
       );
-      ok = await clickMatchingOption(options, value);
+      const scopedOptions = collectVisibleSelectOptions(dropdown || document);
+      // Lenovo renders its option list in a separate portal from the select root.
+      const portalOptions = dropdown ? collectVisibleSelectOptions(document) : [];
+      const allOptions = Array.from(new Set([...options, ...scopedOptions, ...portalOptions]));
+      ok = await clickMatchingOption(allOptions, value);
       if (!ok) {
-        ok = await clickMatchingOption(
-          collectVisibleSelectOptions(dropdown || document),
-          value
-        );
+        ok = await tryFillSelectByTyping(element, value, () => udSelectAdapter.readBack(element));
       }
       if (ok) await wait(200);
       return ok;

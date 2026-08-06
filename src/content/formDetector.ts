@@ -10,7 +10,7 @@ export interface UnmatchedField {
 }
 
 const NATIVE_CONTROL_SELECTOR =
-  'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select';
+  'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, [contenteditable="true"]';
 
 const WIDGET_SELECTOR = [
   '[role="combobox"]',

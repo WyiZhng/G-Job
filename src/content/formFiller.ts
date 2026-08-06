@@ -9,6 +9,7 @@ import { GENDER_OPTIONS, DEGREE_OPTIONS } from '../shared/constants.ts';
 import { FieldMatcher } from '../utils/fieldMatcher.ts';
 import { findCustomInformation } from '../utils/customFieldMatcher.ts';
 import { calculateAge } from '../utils/date.ts';
+import { buildLocationCandidates } from '../utils/location.ts';
 import {
   detectControlKind,
   resolveAdapter,
@@ -98,18 +99,13 @@ function moduleKeywords(sectionKey: SectionModuleKey): string[] {
 }
 
 function extractFieldLabel(element: HTMLElement): string {
-  const attr =
-    element.getAttribute('data-form-field-i18n-name') ||
-    element.closest('[data-form-field-i18n-name]')?.getAttribute('data-form-field-i18n-name') ||
-    element.getAttribute('aria-label') ||
-    element.getAttribute('placeholder') ||
-    '';
-  if (attr.trim()) return attr.trim();
-  if (element.id) {
-    const label = document.querySelector(`label[for="${CSS.escape(element.id)}"]`);
-    if (label?.textContent?.trim()) return label.textContent.trim();
-  }
-  return element.getAttribute('name') || element.tagName.toLowerCase();
+  const identifiers = FieldMatcher.extractIdentifiers(element);
+  return (
+    identifiers.labelText.trim() ||
+    identifiers.placeholder.trim() ||
+    identifiers.name.trim() ||
+    element.tagName.toLowerCase()
+  );
 }
 
 function normalizeAddText(text: string): string {
@@ -424,7 +420,22 @@ export class FormFiller {
           field.customInformationName
         );
 
-        const result = await this.fillFieldWithResult(field.element, fieldType, label, value);
+        const locationCandidates =
+          effectiveType === FieldType.EXPECTED_LOCATION
+            ? buildLocationCandidates(
+                profile.personal.expectedLocation,
+                profile.personal.currentAddress
+              )
+            : [];
+        const primaryValue = locationCandidates[0] || value;
+        const fallbackValues = locationCandidates.length > 0 ? locationCandidates.slice(1) : [];
+        const result = await this.fillFieldWithResult(
+          field.element,
+          fieldType,
+          label,
+          primaryValue,
+          fallbackValues
+        );
         results.push(result);
         done++;
         options.onProgress?.(done, total, result);
@@ -452,13 +463,21 @@ export class FormFiller {
     element: FillableElement,
     fieldType: string,
     label: string,
-    value: string | null | undefined
+    value: string | null | undefined,
+    fallbackValues: string[] = []
   ): Promise<FillFieldResult> {
     const controlKind = detectControlKind(element);
     const adapter = resolveAdapter(element);
     const before = adapter.readBack(element).trim();
+    const candidates = Array.from(
+      new Set(
+        [value, ...fallbackValues]
+          .map(item => (item == null ? '' : String(item).trim()))
+          .filter(Boolean)
+      )
+    );
 
-    if (value === null || value === undefined || String(value).trim() === '') {
+    if (candidates.length === 0) {
       if (before) {
         return {
           status: 'skipped',
@@ -480,13 +499,14 @@ export class FormFiller {
       };
     }
 
-    const expected = String(value).trim();
-    if (before && valuesLooselyEqual(expected, before)) {
+    const expected = candidates[0];
+    const existingMatch = candidates.find(candidate => valuesLooselyEqual(candidate, before));
+    if (before && existingMatch) {
       return {
         status: 'skipped',
         fieldType,
         label,
-        expectedValue: expected,
+        expectedValue: existingMatch,
         actualValue: before,
         reason: '已填写且一致',
         element,
@@ -494,35 +514,43 @@ export class FormFiller {
       };
     }
 
-    const written = await this.writeWithAdapter(element, expected);
-    await this.wait(150);
-    const after = this.readVisibleControlValue(element);
+    let after = '';
+    for (const candidate of candidates) {
+      const written = await this.writeWithAdapter(element, candidate);
+      await this.wait(150);
+      after = this.readVisibleControlValue(element);
 
-    // 页面上已经是目标值 → 一律成功（避免回读到「请选择」等占位符误标红）
-    if (valuesLooselyEqual(expected, after)) {
-      return {
-        status: 'success',
-        fieldType,
-        label,
-        expectedValue: expected,
-        actualValue: after,
-        element,
-        controlKind,
-      };
-    }
+      // A visible target value is authoritative even when the adapter readback is noisy.
+      if (valuesLooselyEqual(candidate, after)) {
+        return {
+          status: 'success',
+          fieldType,
+          label,
+          expectedValue: candidate,
+          actualValue: after,
+          reason: candidate === expected ? undefined : `已使用备用资料：${candidate}`,
+          element,
+          controlKind,
+        };
+      }
 
-    // 适配器宣称写入成功：飞书/Ant 下拉常回读不准，但肉眼已正确——标绿不标红
-    if (written) {
-      return {
-        status: 'success',
-        fieldType,
-        label,
-        expectedValue: expected,
-        actualValue: after || expected,
-        reason: after ? undefined : '已写入（控件回读为空）',
-        element,
-        controlKind,
-      };
+      // Some custom controls do not expose a readable value after a trusted click.
+      if (written) {
+        return {
+          status: 'success',
+          fieldType,
+          label,
+          expectedValue: candidate,
+          actualValue: after || candidate,
+          reason: after
+            ? candidate === expected
+              ? undefined
+              : `已使用备用资料：${candidate}`
+            : '已写入（控件回读为空）',
+          element,
+          controlKind,
+        };
+      }
     }
 
     return {
@@ -1422,6 +1450,12 @@ export class FormFiller {
 
       case FieldType.CURRENT_ADDRESS:
         return profile.personal.currentAddress || null;
+
+      case FieldType.HAS_INTERNSHIP:
+        return profile.experience.some(item => item.kind !== 'work') ? '是' : '否';
+
+      case FieldType.HAS_PROJECT:
+        return profile.projects.length > 0 ? '是' : '否';
 
       case FieldType.SELF_EVALUATION:
         return profile.personal.selfEvaluation || null;
